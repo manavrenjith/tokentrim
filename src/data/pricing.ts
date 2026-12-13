@@ -531,7 +531,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: null,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 64,
       writeTiers: [],
       storagePer1MPerHourUsd: null,
       notes: "Cached prompt tokens billed at 10% of standard input price ($0.07/1M).",
@@ -566,7 +566,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: null,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 64,
       writeTiers: [],
       storagePer1MPerHourUsd: null,
       notes: "Mistral prompt caching doc states cached tokens are billed at 10% of standard input unless overridden ($0.015/1M).",
@@ -601,7 +601,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 256_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 64,
       writeTiers: [],
       storagePer1MPerHourUsd: null,
       notes: "10% cached input rule from official prompt-caching docs ($0.01/1M).",
@@ -641,7 +641,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_000_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 0,
       writeTiers: [],
       storagePer1MPerHourUsd: null,
       notes: "Automatic context caching. Time-weighted default blends Peak (35/168) and Off-Peak (133/168).",
@@ -688,7 +688,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_000_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 0,
       writeTiers: [],
       storagePer1MPerHourUsd: null,
       notes: "Automatic context caching. Time-weighted default blends Peak (35/168) and Off-Peak (133/168).",

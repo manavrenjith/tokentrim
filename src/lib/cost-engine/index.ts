@@ -126,11 +126,13 @@ export function evaluateModelMonthlyCost(
   const outputM = (requests * line.avgOutputTokens) / TOKENS_PER_MILLION;
 
   const prefixTokens = Math.floor(line.avgInputTokens * line.repeatedPrefixShare);
-  const minPrefix = model.promptCache.minPrefixTokens ?? 0;
+  const minPrefix = model.promptCache.minPrefixTokens;
+  // If minPrefixTokens is null (unknown), never claim caching savings.
   const cacheEligible =
     options.useCaching &&
     model.promptCache.supported &&
     tier.cacheReadPer1MUsd !== null &&
+    minPrefix !== null &&
     prefixTokens > 0 &&
     prefixTokens >= minPrefix;
 
@@ -178,16 +180,13 @@ export function evaluateModelMonthlyCost(
     const hitReadsM = prefixTotalM * CACHE_HIT_RATE;
     const missReadsM = prefixTotalM * (1 - CACHE_HIT_RATE);
 
-    let writeCost = 0;
     const writeTier = tier.cacheWritePer1MUsd?.[0] ?? model.promptCache.writeTiers[0];
-    if (writeTier) {
-      const windowsPerMonth = (HOURS_PER_MONTH * 60) / writeTier.ttlMinutes;
-      const writes = Math.min(segRequests, windowsPerMonth);
-      const writeRate = isBatch && model.cacheAndBatchStack === "yes"
-        ? writeTier.pricePer1MUsd * (1 - (model.batch.status === "supported" ? model.batch.discountFraction : 0))
-        : writeTier.pricePer1MUsd;
-      writeCost = ((writes * prefixTokens) / TOKENS_PER_MILLION) * writeRate;
-    }
+    const missRate = writeTier
+      ? isBatch && model.cacheAndBatchStack === "yes"
+        ? writeTier.pricePer1MUsd *
+          (1 - (model.batch.status === "supported" ? model.batch.discountFraction : 0))
+        : writeTier.pricePer1MUsd
+      : inRate;
 
     const storageRate = getStorageFeePer1MPerHour(
       model,
@@ -200,8 +199,7 @@ export function evaluateModelMonthlyCost(
     const cachedCost =
       uncachedPrefixPartM * inRate +
       hitReadsM * cacheReadRate +
-      missReadsM * inRate +
-      writeCost +
+      missReadsM * missRate +
       storageCost +
       segOutputM * outRate;
 
