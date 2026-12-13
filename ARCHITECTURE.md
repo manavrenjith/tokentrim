@@ -1,23 +1,46 @@
 # Architecture
 
-> **TODO:** Complete all sections once MVP features are implemented.
-
 ## System Diagram
 
-TODO: Add Mermaid or ASCII system diagram.
+```mermaid
+flowchart LR
+  User["User Browser"] --> Form["/ Workload Form (Client)"]
+  Form -->|"Optional plain-English text"| IntakeAPI["POST /api/intake"]
+  IntakeAPI -->|"1. Rate limit by IP"| Limiter["SlidingWindowRateLimiter"]
+  IntakeAPI -->|"2. Atomic reserve worst-case cost"| SupaRPC["Supabase RPC: reserve_daily_llm_spend (RLS)"]
+  IntakeAPI -->|"3. Untrusted XML-wrapped prompt"| LLM["IntakeLlmProvider (claude-haiku-5-5)"]
+  LLM -->|"JSON"| ZodCheck["Zod + Catalog Validator"]
+  ZodCheck -->|"Editable Review Step"| Form
+  Form -->|"localStorage (meterline_workload_v1)"| Results["/results"]
+  Results --> Engine["Pure Deterministic Cost Engine"]
+```
 
 ## Data Flow (Plain-English Input to Final Report)
 
-TODO: Document end-to-end data flow, schema validation, and deterministic cost engine pipeline.
+1. The user enters an optional plain-English workload description (max 2,000 chars) or turns AI intake off and fills the manual form directly.
+2. `POST /api/intake` validates the request length, enforces a per-IP sliding-window rate limit, reserves the worst-case call cost atomically in Supabase, and calls `claude-haiku-5-5` with `<untrusted_workload_description>` tags and `max_tokens = 1024`.
+3. The server validates the JSON against `ExtractedIntakeSchema` and verifies every `modelId` against `MODEL_PRICING`.
+4. The UI populates the editable form, marks every field as **Stated** or **Inferred**, surfaces any model-mapping assumptions (such as `"GPT-4-class"`), and waits for the user to click **Calculate savings →**.
+5. `/results` runs the pure deterministic cost engine (`calculateWorkloadReport`) on the reviewed workload lines.
 
 ## Why This Stack
 
-TODO: Justify Next.js (App Router), TypeScript strict, Tailwind, Zod, Vitest, Supabase, Resend, and Vercel.
+- **Next.js (App Router) + TypeScript strict:** Single full-stack deployment on Vercel with server-only API routes keeping keys off the client bundle.
+- **Tailwind CSS:** Fast mobile-first styling without prebuilt dashboard templates.
+- **Zod + Vitest:** Shared runtime validation across storage, intake, and fast deterministic unit tests.
+- **Supabase:** PostgreSQL with Row-Level Security and atomic `PL/pgSQL` row-locked RPCs for spend caps (and Day 5 lead/report persistence).
 
-## Bounding LLM Cost and Latency
+## Bounding LLM Cost, Latency, and Daily Spend Cap
 
-TODO: Document rate limiting, input length limits, timeouts, fallback to manual form, and hard daily spend cap ($5/day max).
+- **Input/output bounds:** Description capped at `2,000` chars; `max_tokens` capped at `1,024`; HTTP request timeout at `12,000ms`.
+- **Per-IP rate limit:** `10` requests per `10` minutes per trusted IP header (`x-vercel-forwarded-for`, `x-real-ip`, `x-forwarded-for`).
+- **Atomic daily spend cap (`INTAKE_DAILY_CAP_USD`, default `$1.00`, hard-clamped `<= $5.00`):**
+  - Before calling the LLM, `SupabaseSpendCapStore.reserve()` executes `reserve_daily_llm_spend(spend_date, reserve_micro_usd, cap_micro_usd)` in PostgreSQL.
+  - PostgreSQL acquires a row lock on `daily_llm_spend(spend_date)` and increments `reserved_micro_usd` only if `reserved_micro_usd + p_reserve_micro_usd <= p_cap_micro_usd`, preventing parallel requests from overshooting the cap.
+  - **Fail-closed:** If `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` are missing or the RPC errors/times out, the route returns `503` without calling the LLM and the UI falls back to the manual form.
 
 ## Scaling to 10,000 Reports a Day
 
-TODO: Document caching, queue/async patterns, DB indexing, and cost controls at 10k reports/day.
+- Replace the in-memory per-IP rate limiter with a shared Redis/Upstash sliding window across serverless instances.
+- Cache identical plain-English intake hashes in Supabase/Redis to skip duplicate LLM calls.
+- Move report generation/email delivery to an async queue if needed.
