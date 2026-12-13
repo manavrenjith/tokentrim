@@ -13,9 +13,25 @@ import {
 } from "./model-tiers";
 
 export const METERLINE_DISCOUNT_FRACTION = 0.2;
-export const CACHE_HIT_RATE = 0.9;
+export const CACHE_HIT_RATE_CEILING = 0.9;
+export const DEFAULT_IMPLICIT_CACHE_TTL_MINUTES = 5;
 export const HOURS_PER_MONTH = 730;
+export const MINUTES_PER_MONTH = HOURS_PER_MONTH * 60;
 const TOKENS_PER_MILLION = 1_000_000;
+
+/**
+ * Computes effective cache hit rate from request density against cache TTL.
+ * Assumes evenly spread / Poisson arrivals over a 730-hour month, capped at 90%
+ * steady-state prefix stability: hitRate = 0.90 * (1 - exp(-requests * ttl / 43,800)).
+ */
+export function computeEffectiveCacheHitRate(
+  requestsPerMonth: number,
+  ttlMinutes: number,
+): number {
+  if (requestsPerMonth <= 0 || ttlMinutes <= 0) return 0;
+  const expectedArrivalsPerTtl = (requestsPerMonth * ttlMinutes) / MINUTES_PER_MONTH;
+  return CACHE_HIT_RATE_CEILING * (1 - Math.exp(-expectedArrivalsPerTtl));
+}
 
 export interface ModelOptionSummary {
   modelId: string;
@@ -46,6 +62,8 @@ export interface CostBreakdown {
   afterBatchUsd: number;
   optimisedMonthlyUsd: number;
   modelChoiceSavingsUsd: number;
+  downgradeSavingsUsd: number;
+  routingSavingsUsd: number;
   cachingSavingsUsd: number;
   batchSavingsUsd: number;
   totalLeverSavingsUsd: number;
@@ -70,6 +88,8 @@ export interface WorkloadCostReport {
   currentMonthlyUsd: number;
   optimisedMonthlyUsd: number;
   modelChoiceSavingsUsd: number;
+  downgradeSavingsUsd: number;
+  routingSavingsUsd: number;
   cachingSavingsUsd: number;
   batchSavingsUsd: number;
   totalLeverSavingsUsd: number;
@@ -173,14 +193,17 @@ export function evaluateModelMonthlyCost(
         ? tier.batchCacheReadPer1MUsd
         : tier.cacheReadPer1MUsd;
 
+    const writeTier = tier.cacheWritePer1MUsd?.[0] ?? model.promptCache.writeTiers[0];
+    const ttlMinutes = writeTier?.ttlMinutes ?? DEFAULT_IMPLICIT_CACHE_TTL_MINUTES;
+    const effectiveHitRate = computeEffectiveCacheHitRate(segRequests, ttlMinutes);
+
     const uncachedTokensPerReq = line.avgInputTokens - prefixTokens;
     const uncachedPrefixPartM = (segRequests * uncachedTokensPerReq) / TOKENS_PER_MILLION;
     const prefixTotalM = (segRequests * prefixTokens) / TOKENS_PER_MILLION;
 
-    const hitReadsM = prefixTotalM * CACHE_HIT_RATE;
-    const missReadsM = prefixTotalM * (1 - CACHE_HIT_RATE);
+    const hitReadsM = prefixTotalM * effectiveHitRate;
+    const missReadsM = prefixTotalM * (1 - effectiveHitRate);
 
-    const writeTier = tier.cacheWritePer1MUsd?.[0] ?? model.promptCache.writeTiers[0];
     const missRate = writeTier
       ? isBatch && model.cacheAndBatchStack === "yes"
         ? writeTier.pricePer1MUsd *
@@ -528,6 +551,8 @@ export function calculateWorkloadLineCost(
     afterBatchUsd: best.afterBatchUsd,
     optimisedMonthlyUsd,
     modelChoiceSavingsUsd,
+    downgradeSavingsUsd: best.strategy === "downgrade" ? modelChoiceSavingsUsd : 0,
+    routingSavingsUsd: best.strategy === "route" ? modelChoiceSavingsUsd : 0,
     cachingSavingsUsd,
     batchSavingsUsd,
     totalLeverSavingsUsd,
@@ -561,6 +586,8 @@ export function calculateWorkloadReport(
   const currentMonthlyUsd = sum((b) => b.currentMonthlyUsd);
   const optimisedMonthlyUsd = sum((b) => b.optimisedMonthlyUsd);
   const modelChoiceSavingsUsd = sum((b) => b.modelChoiceSavingsUsd);
+  const downgradeSavingsUsd = sum((b) => b.downgradeSavingsUsd);
+  const routingSavingsUsd = sum((b) => b.routingSavingsUsd);
   const cachingSavingsUsd = sum((b) => b.cachingSavingsUsd);
   const batchSavingsUsd = sum((b) => b.batchSavingsUsd);
   const totalLeverSavingsUsd = currentMonthlyUsd - optimisedMonthlyUsd;
@@ -576,6 +603,8 @@ export function calculateWorkloadReport(
     currentMonthlyUsd,
     optimisedMonthlyUsd,
     modelChoiceSavingsUsd,
+    downgradeSavingsUsd,
+    routingSavingsUsd,
     cachingSavingsUsd,
     batchSavingsUsd,
     totalLeverSavingsUsd,

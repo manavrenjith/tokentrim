@@ -176,7 +176,7 @@ describe("cost engine", () => {
     const efficientLine = makeLine({
       provider: "anthropic",
       modelId: "claude-haiku-5-5",
-      requestsPerMonth: 10_000,
+      requestsPerMonth: 200_000,
       avgInputTokens: 2_000,
       avgOutputTokens: 200,
       taskType: "classification",
@@ -293,5 +293,30 @@ describe("cost engine", () => {
       }
       expect(res.optimisedMonthlyUsd).toBeCloseTo(minCost, 6);
     }
+  });
+
+  it("10. rejects caching on sparse low-volume traffic where hit rate collapses below break-even", () => {
+    const haiku = getModelById("claude-haiku-5-5")!;
+    // 100 requests/month (~1 every 7.3 hours) vs 5-minute TTL -> ~1% hit rate.
+    // With 1.25x write price on misses, caching costs more than uncached input and must be rejected.
+    const sparseLine = makeLine({
+      provider: "anthropic",
+      modelId: "claude-haiku-5-5",
+      requestsPerMonth: 100,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 200,
+      taskType: "classification",
+      qualityRequirement: "cheapest_that_works",
+      repeatedPrefixShare: 0.6, // 1,200 tokens >= 512
+      batchEligibleShare: 0,
+    });
+
+    const evalRes = evaluateModelMonthlyCost(haiku, sparseLine, AS_OF_DATE, {
+      useCaching: true,
+      useBatch: false,
+    });
+    expect(evalRes.cachingApplied).toBe(false);
+    // Uncached: 0.2M * $0.10 + 0.02M * $0.50 = $0.02 + $0.01 = $0.03
+    expect(evalRes.monthlyUsd).toBeCloseTo(0.03, 6);
   });
 });
