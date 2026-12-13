@@ -6,7 +6,7 @@ export default function HomePage() {
       <div className="mx-auto max-w-3xl space-y-8">
         <header className="space-y-3">
           <p className="inline-block text-xs font-medium uppercase tracking-wider text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 rounded-full px-3 py-1">
-            [Product Name] • Powered by Meterline
+            TokenTrim • Powered by Meterline
           </p>
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
             Find out what your LLM API bill actually needs to cost

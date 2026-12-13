@@ -6,7 +6,7 @@ export default function ResultsPage() {
       <div className="mx-auto max-w-4xl space-y-8">
         <header className="space-y-2">
           <p className="inline-block text-xs font-medium uppercase tracking-wider text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 rounded-full px-3 py-1">
-            [Product Name] • Cost Breakdown
+            TokenTrim • Cost Breakdown
           </p>
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
             Your LLM Cost Optimisation Report
