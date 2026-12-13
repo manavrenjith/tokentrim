@@ -30,6 +30,15 @@ Every model in `src/data/pricing.ts` is placed into a capability tier (`flagship
 | `meta-models/Muse-Glimmer-30B` | `mid` | `mid` | `mid` | `mid` | `mid` | `not_recommended` | https://docs.together.ai/docs/serverless/models |
 | `zai-org/GLM-5.3-Flash` | `small` | `small` | `small` | `small` | `small` | `not_recommended` | https://docs.together.ai/docs/serverless/models |
 
+## Evidence for Example Downgrades
+
+1. **Support Bot (`chat`, `good_enough`): `gpt-6.3-astra` → `mistral-small-latest` (`Mistral Small 4`)**
+   - Official model page (`https://docs.mistral.ai/models/mistral-small-4-0-26-03`): *"Hybrid instruct and reasoning MoE; unifies Instruct, Magistral, and Devstral into one model with multimodal input."* Supports Structured Outputs, Predicted Outputs, and multi-turn Chat Completions at GA status, making it suitable for standard customer support chat where frontier-only reasoning is not required.
+2. **Nightly Ticket Tagger (`classification`, `cheapest_that_works`): `gpt-6.3-astra` → `claude-haiku-5-5` (`Claude Haiku 5.5`)**
+   - Official Anthropic documentation (`https://platform.claude.com/docs/en/about-claude/models/overview` & `pricing`): *"Claude Haiku 5.5 — Built for high-volume extraction, classification, and routing."* Supports 512-token minimum prompt caching and 50% Batch API discounts that stack together (`https://platform.claude.com/docs/en/about-claude/pricing`).
+3. **Note on `ministral-3b-latest` (`Ministral 3 (3B)`):**
+   - Official model page (`https://docs.mistral.ai/models/ministral-3-3b-25-12`) rates it `Speed: 4/4, Performance: 1/4` (*"Best-in-class frontier AI to the edge"*). It is included in `small` only for `cheapest_that_works` on simple non-code tasks (`chat`, `classification`, `summarisation`, `rag_qa`) and excluded from `code_generation` and `agentic`.
+
 ## Judgment Calls
 
 1. **Small models excluded from `agentic` (`not_recommended`):** Multi-step agentic tool loops compound per-step error rates; official docs position `gpt-6-luna`, `claude-haiku-5-5`, `gemini-3.1-flash-lite`, and `ministral-3b-latest` for high-volume classification, translation, and routing rather than autonomous multi-step agents.

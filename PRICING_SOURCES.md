@@ -52,6 +52,8 @@ Every price in `src/data/pricing.ts` is traced to an official provider page chec
   - `mistral-small-latest` (`Mistral Small 4`, mid): input `$0.15` / output `$0.60` per 1M; cached `$0.015` (10% rule per official prompt-caching doc); Batch 50% off (`$0.075` / `$0.30`)
   - `ministral-3b-latest` (`Ministral 3 (3B)`, small, 256K context): input `$0.10` / output `$0.10` per 1M; cached `$0.01` (10% rule); Batch 50% off (`$0.05` / `$0.05`)
 - **Stacking:** **Unknown** (typed as `"unknown"`, yields zero additional stacking savings).
+- **Minimum cacheable prefix:** `64` tokens (`https://docs.mistral.ai/inference/conversations/advanced/prompt-caching`: *"Cache blocks contain 64 tokens... Prompts with fewer than 64 prompt tokens do not have cache hits."*).
+- **10% cached input rule confirmation:** Confirmed on `https://docs.mistral.ai/inference/conversations/advanced/prompt-caching`: *"Cached tokens are billed at 10% of the model's standard input token price, unless the pricing page lists a different cached input price for that model."* Neither `Mistral Small 4` nor `Ministral 3 (3B)` lists a different cached input price on its model page, so the 10% rule applies to both (`$0.015` and `$0.01`).
 
 ## DeepSeek
 - Source: https://api-docs.deepseek.com/quick_start/pricing/ — checked 2026-12-13
