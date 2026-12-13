@@ -44,6 +44,10 @@ export const WorkloadLineSchema = z.object({
   repeatedPrefixShare: z.number().min(0).max(1),
   /** Fraction of requests that can tolerate up to 24h async batching (0 to 1). */
   batchEligibleShare: z.number().min(0).max(1),
+  /** Whether the workload already uses prompt caching (prevents claiming duplicate savings). */
+  alreadyUsesCaching: z.boolean().default(false),
+  /** Whether the workload already uses batch pricing (prevents claiming duplicate savings). */
+  alreadyUsesBatch: z.boolean().default(false),
   /** Field names inferred by the plain-English intake LLM, shown to user for review. */
   inferredFields: z.array(z.string()).default([]),
 });
