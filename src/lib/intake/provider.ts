@@ -1,3 +1,5 @@
+import { INTAKE_JSON_SCHEMA } from "./schema";
+
 export interface IntakeLlmCallArgs {
   systemPrompt: string;
   userPrompt: string;
@@ -50,9 +52,14 @@ export class AnthropicIntakeProvider implements IntakeLlmProvider {
         body: JSON.stringify({
           model: this.modelId,
           max_tokens: args.maxOutputTokens,
-          temperature: 0,
           system: args.systemPrompt,
           messages: [{ role: "user", content: args.userPrompt }],
+          output_config: {
+            format: {
+              type: "json_schema",
+              schema: INTAKE_JSON_SCHEMA,
+            },
+          },
         }),
         signal: AbortSignal.timeout(args.timeoutMs),
       });
@@ -107,9 +114,16 @@ export class OpenAIIntakeProvider implements IntakeLlmProvider {
         },
         body: JSON.stringify({
           model: this.modelId,
-          max_tokens: args.maxOutputTokens,
-          temperature: 0,
-          response_format: { type: "json_object" },
+          max_completion_tokens: args.maxOutputTokens,
+          reasoning_effort: "low",
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "workload_intake",
+              strict: true,
+              schema: INTAKE_JSON_SCHEMA,
+            },
+          },
           messages: [
             { role: "system", content: args.systemPrompt },
             { role: "user", content: args.userPrompt },

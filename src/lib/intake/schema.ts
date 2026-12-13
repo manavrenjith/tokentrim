@@ -59,6 +59,63 @@ export const ExtractedIntakeSchema = z.object({
 
 export type ExtractedIntake = z.infer<typeof ExtractedIntakeSchema>;
 
+/**
+ * Strict JSON Schema compatible with both Anthropic `output_config.format`
+ * and OpenAI `response_format` (`json_schema`, `strict: true`).
+ */
+export const INTAKE_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["lines", "assumptions"],
+  properties: {
+    assumptions: {
+      type: "array",
+      items: { type: "string" },
+    },
+    lines: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "label",
+          "provider",
+          "modelId",
+          "requestsPerMonth",
+          "avgInputTokens",
+          "avgOutputTokens",
+          "taskType",
+          "qualityRequirement",
+          "repeatedPrefixShare",
+          "batchEligibleShare",
+          "inferredFields",
+          "assumptions",
+        ],
+        properties: {
+          label: { type: "string" },
+          provider: { type: "string", enum: [...PROVIDERS] },
+          modelId: { type: "string" },
+          requestsPerMonth: { type: "integer" },
+          avgInputTokens: { type: "integer" },
+          avgOutputTokens: { type: "integer" },
+          taskType: { type: "string", enum: [...TASK_TYPES] },
+          qualityRequirement: { type: "string", enum: [...QUALITY_REQUIREMENTS] },
+          repeatedPrefixShare: { type: "number" },
+          batchEligibleShare: { type: "number" },
+          inferredFields: {
+            type: "array",
+            items: { type: "string", enum: [...TRACKABLE_WORKLOAD_FIELDS] },
+          },
+          assumptions: {
+            type: "array",
+            items: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
 export interface ParsedIntakeResult {
   lines: WorkloadLine[];
   assumptions: string[];
