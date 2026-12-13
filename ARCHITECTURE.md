@@ -6,7 +6,7 @@
 flowchart LR
   User["User Browser"] --> Form["/ Workload Form (Client)"]
   Form -->|"Optional plain-English text"| IntakeAPI["POST /api/intake"]
-  IntakeAPI -->|"1. Rate limit by IP"| Limiter["SlidingWindowRateLimiter"]
+  IntakeAPI -->|"1. Distributed rate limit (hashed IP)"| Limiter["Supabase RPC: check_and_increment_rate_limit"]
   IntakeAPI -->|"2. Atomic reserve worst-case cost"| SupaRPC["Supabase RPC: reserve_daily_llm_spend (RLS)"]
   IntakeAPI -->|"3. Untrusted XML-wrapped prompt"| LLM["IntakeLlmProvider (claude-haiku-5-5)"]
   LLM -->|"JSON"| ZodCheck["Zod + Catalog Validator"]
@@ -32,8 +32,9 @@ flowchart LR
 
 ## Bounding LLM Cost, Latency, and Daily Spend Cap
 
-- **Input/output bounds:** Description capped at `2,000` chars; `max_tokens` capped at `1,024`; HTTP request timeout at `12,000ms`.
-- **Per-IP rate limit:** `10` requests per `10` minutes per trusted IP header (`x-vercel-forwarded-for`, `x-real-ip`, `x-forwarded-for`).
+- **Input/output bounds:** Description capped at `2,000` chars; `max_tokens` capped at `1,024`; HTTP request timeout at `12,000ms`. Worst-case reservation uses `3,000` input tokens (`~650` system prompt + catalog + `~2,000` untrusted input tokens + XML wrapper margin) + `1,024` output tokens.
+- **Distributed per-IP rate limit:** `SupabaseRateLimiter` (`10` reqs / `10` min on `/api/intake`, `5` reqs / `15` min on `/api/leads`) using atomic PostgreSQL row locks (`check_and_increment_rate_limit`) and SHA-256 salted IP hashes (`hashClientIp`). Fails closed if Supabase is unavailable.
+- **RPC & RLS security:** `daily_llm_spend`, `rate_limits`, `reports`, `leads`, and `email_sends` all enable Row-Level Security with no `anon` or `authenticated` policies. `REVOKE ALL ... FROM public, anon, authenticated` is explicitly applied to all `SECURITY DEFINER` RPCs (`search_path = public, pg_temp`), granting `EXECUTE` to `service_role` only.
 - **Atomic daily spend cap (`INTAKE_DAILY_CAP_USD`, default `$1.00`, hard-clamped `<= $5.00`):**
   - Before calling the LLM, `SupabaseSpendCapStore.reserve()` executes `reserve_daily_llm_spend(spend_date, reserve_micro_usd, cap_micro_usd)` in PostgreSQL.
   - PostgreSQL acquires a row lock on `daily_llm_spend(spend_date)` and increments `reserved_micro_usd` only if `reserved_micro_usd + p_reserve_micro_usd <= p_cap_micro_usd`, preventing parallel requests from overshooting the cap.

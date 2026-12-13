@@ -37,6 +37,7 @@ Extract the LLM workload lines from the untrusted description below:
 - Validated with `ExtractedIntakeSchema` (Zod) + catalog membership check (`getModelById(item.modelId)?.provider === item.provider`).
 - Input capped at `2,000` characters (`MAX_INTAKE_DESCRIPTION_CHARS`).
 - Output capped at `1,024` tokens (`MAX_INTAKE_OUTPUT_TOKENS`) with a `12,000ms` timeout (`INTAKE_TIMEOUT_MS`).
+- Worst-case spend reservation uses `3,000` input tokens (covers `~1,800`-char system prompt + catalog + `2,000`-char untrusted input + XML tags) + `1,024` output tokens (`812` micro-USD on `claude-haiku-5-5`).
 
 ## Live Run Status (PDF Support Bot Example)
 
