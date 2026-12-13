@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IntakeProviderError, type IntakeLlmProvider } from "./provider";
-import { SlidingWindowRateLimiter } from "./rate-limit";
+import { MemoryRateLimiter } from "./rate-limit";
 import { handleIntakeRequest } from "./service";
 import type { SpendCapStore, SpendReservationResult } from "./spend-cap";
 
@@ -82,7 +82,7 @@ describe("AI intake service", () => {
         clientIp: "1.2.3.4",
         providerFactory: () => mockProvider(async () => ({ rawText: VALID_PAYLOAD })),
         spendCapStore: store,
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -102,7 +102,7 @@ describe("AI intake service", () => {
         clientIp: "1.2.3.4",
         providerFactory: () => mockProvider(async () => ({ rawText: "{not valid json" })),
         spendCapStore: new MemorySpendCapStore(),
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -135,7 +135,7 @@ describe("AI intake service", () => {
         clientIp: "1.2.3.4",
         providerFactory: () => mockProvider(async () => ({ rawText: badSchema })),
         spendCapStore: new MemorySpendCapStore(),
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -167,7 +167,7 @@ describe("AI intake service", () => {
         clientIp: "1.2.3.4",
         providerFactory: () => mockProvider(async () => ({ rawText: unknownModel })),
         spendCapStore: new MemorySpendCapStore(),
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -186,7 +186,7 @@ describe("AI intake service", () => {
             throw new IntakeProviderError("timeout", "LLM intake request timed out.");
           }),
         spendCapStore: new MemorySpendCapStore(),
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -195,8 +195,8 @@ describe("AI intake service", () => {
     if (!res.body.ok) expect(res.body.code).toBe("timeout");
   });
 
-  it("6. enforces per-IP rate limit with 429", async () => {
-    const limiter = new SlidingWindowRateLimiter(2, 60_000);
+  it("6. enforces per-IP rate limit with 429 and stores hashed IPs only", async () => {
+    const limiter = new MemoryRateLimiter(2, 60_000);
     const deps = {
       clientIp: "5.6.7.8",
       providerFactory: () => mockProvider(async () => ({ rawText: VALID_PAYLOAD })),
@@ -212,6 +212,7 @@ describe("AI intake service", () => {
     expect(r2.status).toBe(200);
     expect(r3.status).toBe(429);
     if (!r3.body.ok) expect(r3.body.code).toBe("rate_limited");
+    expect(limiter.seenKeys.every((k) => !k.includes("5.6.7.8"))).toBe(true);
   });
 
   it("7. blocks when daily spend cap is reached without calling the model", async () => {
@@ -229,7 +230,7 @@ describe("AI intake service", () => {
             return { rawText: VALID_PAYLOAD };
           }),
         spendCapStore: store,
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 
@@ -239,13 +240,13 @@ describe("AI intake service", () => {
   });
 
   it("8. prevents concurrent parallel requests from exceeding the daily cap", async () => {
-    // claude-haiku-5-5 worst-case = ceil((2500/1M * 0.10 + 1024/1M * 0.50) * 1e6) = 762 micro-USD
-    // Set INTAKE_DAILY_CAP_USD so only 2 reservations fit (1600 micro-USD = $0.0016)
+    // claude-haiku-5-5 worst-case = ceil((3000/1M * 0.10 + 1024/1M * 0.50) * 1e6) = 812 micro-USD
+    // Set INTAKE_DAILY_CAP_USD so only 2 reservations fit (1700 micro-USD = $0.0017)
     const prevCap = process.env.INTAKE_DAILY_CAP_USD;
-    process.env.INTAKE_DAILY_CAP_USD = "0.0016";
+    process.env.INTAKE_DAILY_CAP_USD = "0.0017";
     try {
       const store = new MemorySpendCapStore();
-      const limiter = new SlidingWindowRateLimiter(20, 60_000);
+      const limiter = new MemoryRateLimiter(20, 60_000);
       let calls = 0;
 
       const results = await Promise.all(
@@ -271,7 +272,7 @@ describe("AI intake service", () => {
       expect(okCount).toBe(2);
       expect(capCount).toBe(3);
       expect(calls).toBe(2);
-      expect(store.reserved).toBeLessThanOrEqual(1600);
+      expect(store.reserved).toBeLessThanOrEqual(1700);
     } finally {
       if (prevCap === undefined) delete process.env.INTAKE_DAILY_CAP_USD;
       else process.env.INTAKE_DAILY_CAP_USD = prevCap;
@@ -293,7 +294,7 @@ describe("AI intake service", () => {
             return { rawText: VALID_PAYLOAD };
           }),
         spendCapStore: store,
-        rateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+        rateLimiter: new MemoryRateLimiter(10, 60_000),
       },
     );
 

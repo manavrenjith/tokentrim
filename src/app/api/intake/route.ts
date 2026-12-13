@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { createIntakeProviderFromEnv } from "@/lib/intake/provider";
 import {
-  SlidingWindowRateLimiter,
+  SupabaseRateLimiter,
   extractTrustedClientIp,
 } from "@/lib/intake/rate-limit";
 import { handleIntakeRequest } from "@/lib/intake/service";
 import { SupabaseSpendCapStore } from "@/lib/intake/spend-cap";
 
-const rateLimiter = new SlidingWindowRateLimiter(10, 10 * 60 * 1000);
+const rateLimiter = new SupabaseRateLimiter(10, 10 * 60);
 const spendCapStore = new SupabaseSpendCapStore();
 
 export async function POST(request: Request) {

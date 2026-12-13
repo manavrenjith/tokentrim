@@ -4,7 +4,7 @@ import {
   IntakeProviderError,
   type IntakeLlmProvider,
 } from "./provider";
-import type { SlidingWindowRateLimiter } from "./rate-limit";
+import type { RateLimiter } from "./rate-limit";
 import {
   INTAKE_TIMEOUT_MS,
   IntakeRequestSchema,
@@ -29,7 +29,7 @@ export interface IntakeServiceDeps {
   clientIp: string;
   providerFactory: () => IntakeLlmProvider;
   spendCapStore: SpendCapStore;
-  rateLimiter: SlidingWindowRateLimiter;
+  rateLimiter: RateLimiter;
   asOfDate?: string;
 }
 
@@ -50,9 +50,20 @@ export async function handleIntakeRequest(
     };
   }
 
-  // 2. Per-IP rate limit
-  const rate = deps.rateLimiter.check(deps.clientIp);
+  // 2. Distributed per-IP rate limit (hashed IP)
+  const rate = await deps.rateLimiter.check("intake", deps.clientIp);
   if (!rate.allowed) {
+    if (rate.unavailable) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          code: "rate_limit_unavailable",
+          error:
+            "AI intake rate limiter is temporarily unavailable. Please use the manual form below.",
+        },
+      };
+    }
     return {
       status: 429,
       body: {

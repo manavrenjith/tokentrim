@@ -6,7 +6,11 @@ import { MAX_INTAKE_OUTPUT_TOKENS } from "./schema";
 export const DEFAULT_DAILY_CAP_USD = 1.0;
 export const HARD_MAX_DAILY_CAP_USD = 5.0;
 const MICRO_USD_PER_USD = 1_000_000;
-const WORST_CASE_INPUT_TOKENS = 2_500;
+/**
+ * System prompt + catalog (~650 tokens) + 2,000-char untrusted input (~2,000 worst-case tokens)
+ * + XML wrapper & formatting margin = 3,000 input tokens worst case.
+ */
+export const WORST_CASE_INPUT_TOKENS = 3_000;
 
 export interface SpendReservationResult {
   allowed: boolean;
