@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getModelById } from "@/data/pricing";
+import { MODEL_PRICING, getModelById } from "@/data/pricing";
 import type { WorkloadLine } from "@/types/workload";
 import {
   calculateWorkloadLineCost,
   calculateWorkloadReport,
   evaluateModelMonthlyCost,
 } from "./index";
+import { getTaskTier, meetsQualityRequirement } from "./model-tiers";
 
 const AS_OF_DATE = "2026-12-13";
 
@@ -173,8 +174,8 @@ describe("cost engine", () => {
 
   it("7. detects already-efficient workloads and never invents savings", () => {
     const efficientLine = makeLine({
-      provider: "mistral",
-      modelId: "ministral-3b-latest",
+      provider: "anthropic",
+      modelId: "claude-haiku-5-5",
       requestsPerMonth: 10_000,
       avgInputTokens: 2_000,
       avgOutputTokens: 200,
@@ -236,5 +237,61 @@ describe("cost engine", () => {
     expect(
       report.modelChoiceSavingsUsd + report.cachingSavingsUsd + report.batchSavingsUsd,
     ).toBeCloseTo(report.currentMonthlyUsd - report.optimisedMonthlyUsd, 9);
+
+    // Ticket tagger: claude-haiku-5-5 with batch + caching stacked = $6.00 + $0.81 + $1.125 + $5.00 = $12.935/mo
+    const taggerRes = report.lines[1];
+    expect(taggerRes.recommendedModelId).toBe("claude-haiku-5-5");
+    expect(taggerRes.optimisedMonthlyUsd).toBeCloseTo(12.935, 3);
+  });
+
+  it("9. matches brute-force minimum across all eligible models", () => {
+    const cases: WorkloadLine[] = [
+      makeLine({
+        id: "bf-1",
+        taskType: "classification",
+        qualityRequirement: "cheapest_that_works",
+        requestsPerMonth: 200_000,
+        avgInputTokens: 1_500,
+        avgOutputTokens: 100,
+        repeatedPrefixShare: 0.6,
+        batchEligibleShare: 1.0,
+      }),
+      makeLine({
+        id: "bf-2",
+        taskType: "chat",
+        qualityRequirement: "good_enough",
+        requestsPerMonth: 40_000,
+        avgInputTokens: 3_000,
+        avgOutputTokens: 400,
+        repeatedPrefixShare: 0.5,
+        batchEligibleShare: 0,
+      }),
+      makeLine({
+        id: "bf-3",
+        taskType: "code_generation",
+        qualityRequirement: "cheapest_that_works",
+        requestsPerMonth: 25_000,
+        avgInputTokens: 4_000,
+        avgOutputTokens: 800,
+        repeatedPrefixShare: 0.5,
+        batchEligibleShare: 0.2,
+      }),
+    ];
+
+    for (const line of cases) {
+      const res = calculateWorkloadLineCost(line, AS_OF_DATE);
+      const eligible = MODEL_PRICING.filter((m) =>
+        meetsQualityRequirement(getTaskTier(m.id, line.taskType), line.qualityRequirement),
+      );
+      let minCost = Infinity;
+      for (const candidate of eligible) {
+        const c = evaluateModelMonthlyCost(candidate, line, AS_OF_DATE, {
+          useCaching: true,
+          useBatch: true,
+        }).monthlyUsd;
+        if (c < minCost) minCost = c;
+      }
+      expect(res.optimisedMonthlyUsd).toBeCloseTo(minCost, 6);
+    }
   });
 });
