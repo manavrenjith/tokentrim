@@ -247,7 +247,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_000_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 512,
       writeTiers: [
         { ttlMinutes: 5, label: "5m cache write", pricePer1MUsd: 5.0, multiplierOfInput: 1.25 },
         { ttlMinutes: 60, label: "1h cache write", pricePer1MUsd: 8.0, multiplierOfInput: 2.0 },
@@ -288,7 +288,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_000_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 512,
       writeTiers: [
         { ttlMinutes: 5, label: "5m cache write", pricePer1MUsd: 2.5, multiplierOfInput: 1.25 },
         { ttlMinutes: 60, label: "1h cache write", pricePer1MUsd: 4.0, multiplierOfInput: 2.0 },
@@ -329,7 +329,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: null,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 512,
       writeTiers: [
         { ttlMinutes: 5, label: "5m cache write", pricePer1MUsd: 0.125, multiplierOfInput: 1.25 },
         { ttlMinutes: 60, label: "1h cache write", pricePer1MUsd: 0.2, multiplierOfInput: 2.0 },
@@ -387,7 +387,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_048_576,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 4096,
       writeTiers: [],
       storagePer1MPerHourUsd: 4.5,
     },
@@ -434,7 +434,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     contextWindowTokens: 1_050_000,
     promptCache: {
       supported: true,
-      minPrefixTokens: null,
+      minPrefixTokens: 4096,
       writeTiers: [],
       storagePer1MPerHourUsd: 0.5,
       notes: "Storage is $0.50/1M/hr through 2026-12-31 and $1.00/1M/hr starting 2027-01-01.",
@@ -598,7 +598,7 @@ export const MODEL_PRICING: ModelPricingEntry[] = [
     provider: "mistral",
     displayName: "Ministral 3 (3B)",
     tier: "small",
-    contextWindowTokens: null,
+    contextWindowTokens: 256_000,
     promptCache: {
       supported: true,
       minPrefixTokens: null,
