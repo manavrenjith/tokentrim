@@ -53,6 +53,14 @@ export function WorkloadForm() {
   const [recoveredNotice, setRecoveredNotice] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Plain-English AI intake state
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [description, setDescription] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [intakeNotice, setIntakeNotice] = useState<string | null>(null);
+  const [intakeAssumptions, setIntakeAssumptions] = useState<string[]>([]);
+  const [needsReview, setNeedsReview] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
@@ -103,7 +111,50 @@ export function WorkloadForm() {
   function loadExample() {
     setFormError(null);
     setRecoveredNotice(false);
+    setIntakeNotice(null);
+    setIntakeAssumptions([]);
+    setNeedsReview(false);
     setLines(EXAMPLE_WORKLOAD_LINES);
+  }
+
+  async function handleExtractWithAi() {
+    setIntakeNotice(null);
+    setFormError(null);
+    if (description.trim().length < 10) {
+      setIntakeNotice("Please enter at least 10 characters describing your workload.");
+      return;
+    }
+
+    setExtracting(true);
+    try {
+      const res = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ description }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        lines?: WorkloadLine[];
+        assumptions?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.lines) {
+        setIntakeNotice(
+          data.error ??
+            "AI intake could not process that description. You can fill in the manual form below.",
+        );
+        return;
+      }
+      setLines(data.lines);
+      setIntakeAssumptions(data.assumptions ?? []);
+      setNeedsReview(true);
+    } catch {
+      setIntakeNotice(
+        "Could not reach the AI intake endpoint. The manual form below still works.",
+      );
+    } finally {
+      setExtracting(false);
+    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -119,6 +170,108 @@ export function WorkloadForm() {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {/* AI Plain-English Intake */}
+      <section
+        aria-label="Plain-English AI intake"
+        className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              Describe your workload in plain English (optional)
+            </h2>
+            <p className="text-xs text-slate-400">
+              AI fills in the structured fields below for your review before any
+              cost is calculated.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 min-h-[40px] text-xs font-medium text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={aiEnabled}
+              onChange={(e) => {
+                setAiEnabled(e.target.checked);
+                setIntakeNotice(null);
+              }}
+              className="h-4 w-4 rounded border-slate-600 bg-slate-950 text-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-400"
+            />
+            AI intake enabled
+          </label>
+        </div>
+
+        {aiEnabled ? (
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="plain-english-intake"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
+              >
+                Workload description
+              </label>
+              <textarea
+                id="plain-english-intake"
+                rows={3}
+                maxLength={2000}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder='e.g. "We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets."'
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-emerald-400"
+              />
+              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Untrusted text is validated strictly against our model catalog.</span>
+                <span className="tabular-nums">{description.length} / 2000</span>
+              </div>
+            </div>
+
+            {intakeNotice && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-200"
+              >
+                {intakeNotice}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={extracting}
+                onClick={handleExtractWithAi}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-500 text-slate-950 text-sm font-semibold hover:bg-sky-400 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-sky-300 transition-colors cursor-pointer"
+              >
+                {extracting ? "Extracting..." : "Extract fields with AI"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">
+            AI intake is turned off. Fill in your workload lines manually below.
+          </p>
+        )}
+      </section>
+
+      {needsReview && (
+        <section
+          aria-label="Review extracted fields"
+          role="status"
+          className="rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-4 space-y-2 text-xs text-emerald-100"
+        >
+          <p className="font-semibold text-emerald-300">
+            Review extracted fields before calculating
+          </p>
+          <p className="text-slate-300">
+            Fields marked <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium">Inferred</span> were estimated by AI—please verify or edit them below, then click &ldquo;Calculate savings →&rdquo;.
+          </p>
+          {intakeAssumptions.length > 0 && (
+            <ul className="list-disc pl-5 space-y-0.5 text-amber-200">
+              {intakeAssumptions.map((a, idx) => (
+                <li key={idx}>{a}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <div>
           <p className="text-sm font-medium text-slate-200">
@@ -171,6 +324,22 @@ export function WorkloadForm() {
             (m) => m.provider === line.provider,
           );
           const prefixId = `line-${index}`;
+          const showBadges = needsReview || line.inferredFields.length > 0;
+          const badgeFor = (field: string) => {
+            if (!showBadges) return null;
+            const inferred = line.inferredFields.includes(field);
+            return (
+              <span
+                className={`ml-2 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                  inferred
+                    ? "bg-amber-500/20 text-amber-300"
+                    : "bg-emerald-500/20 text-emerald-300"
+                }`}
+              >
+                {inferred ? "Inferred" : "Stated"}
+              </span>
+            );
+          };
 
           return (
             <fieldset
@@ -216,7 +385,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-provider`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Current provider
+                    Current provider{badgeFor("provider")}
                   </label>
                   <select
                     id={`${prefixId}-provider`}
@@ -239,7 +408,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-model`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Current model
+                    Current model{badgeFor("modelId")}
                   </label>
                   <select
                     id={`${prefixId}-model`}
@@ -260,7 +429,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-requests`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Requests per month
+                    Requests per month{badgeFor("requestsPerMonth")}
                   </label>
                   <input
                     id={`${prefixId}-requests`}
@@ -282,7 +451,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-task`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Task type
+                    Task type{badgeFor("taskType")}
                   </label>
                   <select
                     id={`${prefixId}-task`}
@@ -305,7 +474,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-input-tokens`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Average input tokens / request
+                    Average input tokens / request{badgeFor("avgInputTokens")}
                   </label>
                   <input
                     id={`${prefixId}-input-tokens`}
@@ -331,7 +500,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-output-tokens`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Average output tokens / request
+                    Average output tokens / request{badgeFor("avgOutputTokens")}
                   </label>
                   <input
                     id={`${prefixId}-output-tokens`}
@@ -353,7 +522,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-quality`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Quality requirement
+                    Quality requirement{badgeFor("qualityRequirement")}
                   </label>
                   <select
                     id={`${prefixId}-quality`}
@@ -382,7 +551,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-prefix-share`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Repeated prompt prefix (%)
+                    Repeated prompt prefix (%){badgeFor("repeatedPrefixShare")}
                   </label>
                   <input
                     id={`${prefixId}-prefix-share`}
@@ -412,7 +581,7 @@ export function WorkloadForm() {
                     htmlFor={`${prefixId}-batch-share`}
                     className="block text-sm font-medium text-slate-200 mb-1.5"
                   >
-                    Requests that can wait 24h (%)
+                    Requests that can wait 24h (%){badgeFor("batchEligibleShare")}
                   </label>
                   <input
                     id={`${prefixId}-batch-share`}
